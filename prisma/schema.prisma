@@ -1,0 +1,163 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  name      String?
+  role      String   @default("user") // admin, manager, agent
+  avatar    String?
+  processes Process[]
+  tasks     Task[]
+  comments  Comment[]
+  notifications Notification[]
+  visits    Visit[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Process {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+  status      String   @default("En Progreso")
+  priority    String   @default("Media")
+  progress    Int      @default(0)
+  
+  // Implicated Parties
+  ownerName   String?  // Propietario / Vendedor
+  ownerEmail  String?
+  tenantName  String?  // Inquilino / Comprador
+  tenantEmail String?
+  
+  clientName  String?  // Main contact (kept for compatibility)
+  
+  dueDate     DateTime?
+  managerId   String?
+  manager     User?    @relation(fields: [managerId], references: [id])
+  stages      Stage[]
+  documents   Document[]
+  comments    Comment[]
+  visits      Visit[]
+  keys        KeyControl?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Template {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+  category    String?
+  usageCount  Int      @default(0)
+  steps       TemplateStep[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model TemplateStep {
+  id          String   @id @default(uuid())
+  name        String
+  type        String   @default("task") // task, upload, signing, publication, offer
+  description String?
+  order       Int
+  templateId  String
+  template    Template @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+}
+
+model Stage {
+  id        String   @id @default(uuid())
+  name      String
+  order     Int
+  status    String   @default("pending")
+  processId String
+  process   Process  @relation(fields: [processId], references: [id], onDelete: Cascade)
+  tasks     Task[]
+  createdAt DateTime @default(now())
+}
+
+model Task {
+  id          String   @id @default(uuid())
+  name        String
+  type        String   @default("task") // task, upload, signing, publication, offer
+  status      String   @default("pending")
+  priority    String   @default("Media")
+  order       Int?
+  stageId     String
+  stage       Stage    @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  assignedId  String?
+  assigned    User?    @relation(fields: [assignedId], references: [id])
+  createdAt   DateTime @default(now())
+}
+
+model Document {
+  id        String   @id @default(uuid())
+  name      String
+  type      String
+  url       String
+  status    String   @default("Pendiente")
+  size      String?
+  processId String
+  process   Process  @relation(fields: [processId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+}
+
+model Comment {
+  id        String   @id @default(uuid())
+  content   String
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  processId String
+  process   Process  @relation(fields: [processId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  title     String
+  message   String
+  read      Boolean  @default(false)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+}
+
+model EmailTemplate {
+  id        String   @id @default(uuid())
+  type      String   @unique // task_completed, signature_requested, document_uploaded, offer_registered, signature_reminder
+  subject   String
+  body      String
+  updatedAt DateTime @updatedAt
+}
+
+model Visit {
+  id          String   @id @default(uuid())
+  dateTime    DateTime
+  clientName  String
+  clientPhone String?
+  observations String?
+  status      String   @default("Programada") // Programada, Realizada, Cancelada
+  processId   String
+  process     Process  @relation(fields: [processId], references: [id], onDelete: Cascade)
+  agentId     String?
+  agent       User?    @relation(fields: [agentId], references: [id])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model KeyControl {
+  id          String   @id @default(uuid())
+  status      String   @default("Oficina") // Oficina, En Visita, Entregadas
+  holder      String?  // Nombre de quien tiene las llaves
+  lastUpdate  DateTime @default(now())
+  observations String?
+  processId   String   @unique
+  process     Process  @relation(fields: [processId], references: [id], onDelete: Cascade)
+}
