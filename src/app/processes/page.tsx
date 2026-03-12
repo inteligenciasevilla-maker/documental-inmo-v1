@@ -16,12 +16,14 @@ import {
   Workflow,
   Mail,
   Users,
-  ChevronRight
+  ChevronRight,
+  Settings,
+  Trash2
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { getProcesses, createProcess, getTemplates } from '@/app/actions/processes';
+import { getProcesses, createProcess, getTemplates, updateProcess, deleteProcess } from '@/app/actions/processes';
 import { Modal } from '@/components/ui/modal';
 
 const statusColors = {
@@ -50,6 +52,8 @@ export default function ProcessesPage() {
     templateId: ''
   });
 
+  const [selectedProcess, setSelectedProcess] = useState<any>(null);
+
   const loadProcesses = async () => {
     const data = await getProcesses();
     setProcesses(data.map((p: any) => ({
@@ -64,37 +68,60 @@ export default function ProcessesPage() {
     getTemplates().then(setTemplates);
   }, []);
 
-  const handleCreateSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.name || !formData.ownerName || !formData.tenantName) {
       toast.error('Nombre del proceso y partes implicadas son obligatorios');
       return;
     }
 
+    const action = selectedProcess 
+      ? updateProcess(selectedProcess.id, formData)
+      : createProcess(formData);
+
     toast.promise(
-      createProcess({
-        name: formData.name,
-        priority: formData.priority,
-        ownerName: formData.ownerName,
-        ownerEmail: formData.ownerEmail,
-        tenantName: formData.tenantName,
-        tenantEmail: formData.tenantEmail,
-        templateId: formData.templateId
-      }).then(res => {
+      action.then(res => {
         if (res.success) {
           setIsModalOpen(false);
           setFormData({ name: '', ownerName: '', ownerEmail: '', tenantName: '', tenantEmail: '', priority: 'Media', templateId: '' });
+          setSelectedProcess(null);
           loadProcesses();
           return res;
         }
         throw new Error();
       }),
       {
-        loading: 'Iniciando proceso...',
-        success: 'Proceso y partes registradas correctamente',
-        error: 'Error al crear el proceso',
+        loading: selectedProcess ? 'Actualizando proceso...' : 'Iniciando proceso...',
+        success: selectedProcess ? 'Proceso actualizado' : 'Proceso y partes registradas correctamente',
+        error: 'Error en la operación',
       }
     );
+  };
+
+  const openEdit = (e: React.MouseEvent, p: any) => {
+    e.stopPropagation();
+    setSelectedProcess(p);
+    setFormData({
+      name: p.name,
+      ownerName: p.ownerName || '',
+      ownerEmail: p.ownerEmail || '',
+      tenantName: p.tenantName || '',
+      tenantEmail: p.tenantEmail || '',
+      priority: p.priority,
+      templateId: '' // Templates are mostly for creation
+    });
+    setIsModalOpen(true);
+  };
+
+  const handleDelete = async (e: React.MouseEvent, id: string) => {
+    e.stopPropagation();
+    if (!confirm('¿Seguro que quieres eliminar este proceso?')) return;
+    
+    const res = await deleteProcess(id);
+    if (res.success) {
+      toast.success('Proceso eliminado');
+      loadProcesses();
+    }
   };
 
   return (
@@ -115,10 +142,14 @@ export default function ProcessesPage() {
 
       <Modal 
         isOpen={isModalOpen} 
-        onClose={() => setIsModalOpen(false)} 
-        title="Configuración de Nuevo Proceso"
+        onClose={() => {
+          setIsModalOpen(false);
+          setSelectedProcess(null);
+          setFormData({ name: '', ownerName: '', ownerEmail: '', tenantName: '', tenantEmail: '', priority: 'Media', templateId: '' });
+        }} 
+        title={selectedProcess ? "Editar Proceso" : "Configuración de Nuevo Proceso"}
       >
-        <form onSubmit={handleCreateSubmit} className="space-y-6 max-h-[70vh] overflow-y-auto px-1 custom-scrollbar">
+        <form onSubmit={handleSubmit} className="space-y-6 max-h-[70vh] overflow-y-auto px-1 custom-scrollbar">
           <div className="space-y-2">
             <label className="text-xs font-bold text-slate-500 uppercase flex items-center gap-2">
               <Briefcase className="w-3 h-3 text-blue-500" />
@@ -238,7 +269,23 @@ export default function ProcessesPage() {
                     </div>
                   </td>
                   <td className="px-6 py-5 text-right opacity-0 group-hover:opacity-100 transition-opacity">
-                    <button className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg"><ChevronRight className="w-4 h-4" /></button>
+                    <div className="flex justify-end gap-2">
+                      <button 
+                        onClick={(e) => openEdit(e, p)}
+                        className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all"
+                        title="Editar"
+                      >
+                        <Settings className="w-4 h-4" />
+                      </button>
+                      <button 
+                        onClick={(e) => handleDelete(e, p.id)}
+                        className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all"
+                        title="Eliminar"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                      <button className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg"><ChevronRight className="w-4 h-4" /></button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -251,7 +298,21 @@ export default function ProcessesPage() {
             <div key={p.id} className="premium-card p-6 flex flex-col group cursor-pointer" onClick={() => router.push(`/processes/${p.id}`)}>
               <div className="flex items-start justify-between mb-4">
                 <span className={cn("status-badge border", (statusColors as any)[p.status])}>{p.status}</span>
-                <span className="text-[10px] font-black text-blue-600 bg-blue-50 px-2 py-1 rounded-md">{p.priority}</span>
+                <div className="flex items-center gap-2">
+                   <span className="text-[10px] font-black text-blue-600 bg-blue-50 px-2 py-1 rounded-md">{p.priority}</span>
+                   <button 
+                     onClick={(e) => openEdit(e, p)}
+                     className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-white rounded-md transition-all shadow-sm opacity-0 group-hover:opacity-100"
+                   >
+                     <Settings className="w-3.5 h-3.5" />
+                   </button>
+                   <button 
+                     onClick={(e) => handleDelete(e, p.id)}
+                     className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-white rounded-md transition-all shadow-sm opacity-0 group-hover:opacity-100"
+                   >
+                     <Trash2 className="w-3.5 h-3.5" />
+                   </button>
+                </div>
               </div>
               <h3 className="font-bold text-lg text-slate-900 group-hover:text-blue-600 transition-colors">{p.name}</h3>
               <div className="mt-4 p-3 bg-slate-50 rounded-xl space-y-2">

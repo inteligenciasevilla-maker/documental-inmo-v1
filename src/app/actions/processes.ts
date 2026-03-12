@@ -186,6 +186,24 @@ export async function deleteStepFromTemplate(stepId: string) {
   }
 }
 
+export async function updateTemplateStepsOrder(stepIds: string[]) {
+  try {
+    const p = prisma as any;
+    const updates = stepIds.map((id, index) => 
+      p.templateStep.update({
+        where: { id },
+        data: { order: index }
+      })
+    );
+    await p.$transaction(updates);
+    revalidatePath('/templates');
+    return { success: true };
+  } catch (error) {
+    console.error("Error reordering steps:", error);
+    return { success: false };
+  }
+}
+
 export async function getProcessById(id: string) {
   try {
     const process = await prisma.process.findUnique({
@@ -548,5 +566,306 @@ export async function getDashboardStats() {
       blockedProcesses: 0,
       completedProcesses: 0
     };
+  }
+}
+
+// CONTRACT TEMPLATES
+export async function getContractTemplates() {
+  try {
+    const p = prisma as any;
+    if (!p.contractTemplate) return [];
+
+    const templates = await p.contractTemplate.findMany({
+      orderBy: { createdAt: 'desc' }
+    });
+
+    if (templates.length === 0) {
+      // SEED INITIAL CONTRACTS
+      const initial = [
+        {
+          title: 'Nota de Encargo en Exclusiva',
+          content: 'CONTRATO DE EXCLUSIVIDAD\n\nEn la ciudad de {{ciudad}}, a fecha {{fecha}}.\n\nREUNIDOS:\nD. {{vendedor}} (en adelante LA PROPIEDAD)\ny LA AGENCIA (en adelante EL GESTOR).\n\nOBJETO: La Propiedad encarga al Gestor la venta en exclusiva del inmueble {{inmueble}} por un precio de {{precio}} euros.\n\nHONORARIOS: Se establece una comisión del {{honorarios}}% sobre el precio final de venta.'
+        },
+        {
+          title: 'Contrato de Arras Penitenciales',
+          content: 'CONTRATO DE ARRAS\n\nREUNIDOS:\nDe una parte {{vendedor}} (EL VENDEDOR)\nY de otra parte {{comprador}} (EL COMPRADOR).\n\nEXPONEN:\nQue ambas partes están interesadas en la compraventa de {{inmueble}}.\n\nESTIPULACIONES:\n1. PRECIO: Se fija en {{precio}} euros.\n2. SEÑAL: El comprador entrega {{arras_importe}} euros en concepto de arras penitenciales.'
+        }
+      ];
+
+      for (const item of initial) {
+        await p.contractTemplate.create({ data: item });
+      }
+      return p.contractTemplate.findMany();
+    }
+
+    return templates;
+  } catch (error) {
+    console.error("Error in getContractTemplates:", error);
+    return [];
+  }
+}
+
+export async function updateProcess(id: string, data: any) {
+  try {
+    await prisma.process.update({
+      where: { id },
+      data
+    });
+    revalidatePath('/processes');
+    revalidatePath(`/processes/${id}`);
+    return { success: true };
+  } catch (error) {
+    return { success: false };
+  }
+}
+
+export async function deleteProcess(id: string) {
+  try {
+    await prisma.process.delete({
+      where: { id }
+    });
+    revalidatePath('/processes');
+    return { success: true };
+  } catch (error) {
+    return { success: false };
+  }
+}
+
+export async function updateTask(id: string, data: any) {
+  try {
+    const task = await prisma.task.update({
+      where: { id },
+      data,
+      include: { stage: true }
+    });
+    revalidatePath(`/processes/${task.stage.processId}`);
+    return { success: true };
+  } catch (error) {
+    return { success: false };
+  }
+}
+
+export async function deleteTask(id: string) {
+  try {
+    const task = await prisma.task.delete({
+      where: { id },
+      include: { stage: true }
+    });
+    revalidatePath(`/processes/${task.stage.processId}`);
+    return { success: true };
+  } catch (error) {
+    return { success: false };
+  }
+}
+
+export async function upsertContractTemplate(data: { id?: string, title: string, content: string }) {
+  try {
+    const p = prisma as any;
+    if (!p.contractTemplate) return { success: false };
+
+    if (data.id) {
+      await p.contractTemplate.update({
+        where: { id: data.id },
+        data: { title: data.title, content: data.content }
+      });
+    } else {
+      await p.contractTemplate.create({
+        data: { title: data.title, content: data.content }
+      });
+    }
+    revalidatePath('/settings');
+    return { success: true };
+  } catch (error) {
+    return { success: false };
+  }
+}
+
+export async function deleteContractTemplate(id: string) {
+  try {
+    const p = prisma as any;
+    if (!p.contractTemplate) return { success: false };
+    await p.contractTemplate.delete({ where: { id } });
+    revalidatePath('/settings');
+    return { success: true };
+  } catch (error) {
+    return { success: false };
+  }
+}
+
+// STEP LIBRARY
+export async function getStepLibrary() {
+  try {
+    const p = prisma as any;
+    if (!p.stepLibrary) return [];
+
+    const steps = await p.stepLibrary.findMany({
+      orderBy: { name: 'asc' }
+    });
+
+    if (steps.length === 0) {
+      // SEED INITIAL COMMON STEPS
+      const initial = [
+        { name: 'Solicitar Nota Simple', type: 'task', description: 'Pedir al registro la nota simple informativa' },
+        { name: 'Subir Certificado Energético', type: 'upload', description: 'Cargar el PDF del CEE' },
+        { name: 'Publicar en Idealista', type: 'publication', description: 'Subir el anuncio al portal Idealista' },
+        { name: 'Firma de Contrato de Arras', type: 'signing', description: 'Firma digital de las arras por ambas partes' },
+        { name: 'Reportaje Fotográfico', type: 'task', description: 'Sesión de fotos profesional del inmueble' }
+      ];
+
+      for (const item of initial) {
+        await p.stepLibrary.create({ data: item });
+      }
+      return p.stepLibrary.findMany({ orderBy: { name: 'asc' } });
+    }
+
+    return steps;
+  } catch (error) {
+    console.error("Error fetching step library:", error);
+    return [];
+  }
+}
+
+export async function upsertStepLibrary(data: { id?: string, name: string, type: string, description?: string }) {
+  try {
+    const p = prisma as any;
+    if (!p.stepLibrary) return { success: false };
+
+    if (data.id) {
+      await p.stepLibrary.update({
+        where: { id: data.id },
+        data: { name: data.name, type: data.type, description: data.description }
+      });
+    } else {
+      await p.stepLibrary.create({
+        data: { name: data.name, type: data.type, description: data.description }
+      });
+    }
+    revalidatePath('/settings');
+    return { success: true };
+  } catch (error) {
+    return { success: false };
+  }
+}
+
+export async function deleteStepLibrary(id: string) {
+  try {
+    const p = prisma as any;
+    if (!p.stepLibrary) return { success: false };
+    await p.stepLibrary.delete({ where: { id } });
+    revalidatePath('/settings');
+    return { success: true };
+  } catch (error) {
+    return { success: false };
+  }
+}
+
+// USER / TEAM ACTIONS
+export async function getUsers() {
+  try {
+    const p = prisma as any;
+    return await p.user.findMany({
+      orderBy: { name: 'asc' },
+      include: {
+        _count: {
+          select: { processes: true }
+        }
+      }
+    });
+  } catch (error) {
+    return [];
+  }
+}
+
+export async function upsertUser(data: { id?: string, name: string, email: string, role: string }) {
+  try {
+    const p = prisma as any;
+    if (data.id) {
+      await p.user.update({
+        where: { id: data.id },
+        data: { name: data.name, email: data.email, role: data.role }
+      });
+    } else {
+      await p.user.create({
+        data: { name: data.name, email: data.email, role: data.role }
+      });
+    }
+    revalidatePath('/team');
+    return { success: true };
+  } catch (error) {
+    return { success: false };
+  }
+}
+
+export async function deleteUser(id: string) {
+  try {
+    const p = prisma as any;
+    await p.user.delete({ where: { id } });
+    revalidatePath('/team');
+    return { success: true };
+  } catch (error) {
+    return { success: false };
+  }
+}
+
+// NOTIFICATION ACTIONS
+export async function getNotifications() {
+  try {
+    const p = prisma as any;
+    return await p.notification.findMany({
+      orderBy: { createdAt: 'desc' }
+    });
+  } catch (error) {
+    return [];
+  }
+}
+
+export async function markAllNotificationsRead() {
+  try {
+    const p = prisma as any;
+    await p.notification.updateMany({
+      data: { read: true }
+    });
+    revalidatePath('/notifications');
+    return { success: true };
+  } catch (error) {
+    return { success: false };
+  }
+}
+
+export async function deleteNotification(id: string) {
+  try {
+    const p = prisma as any;
+    await p.notification.delete({ where: { id } });
+    revalidatePath('/notifications');
+    return { success: true };
+  } catch (error) {
+    return { success: false };
+  }
+}
+
+// VISIT / CALENDAR ACTIONS
+export async function getVisits() {
+  try {
+    const p = prisma as any;
+    return await p.visit.findMany({
+      include: {
+        process: true,
+        agent: true
+      },
+      orderBy: { dateTime: 'asc' }
+    });
+  } catch (error) {
+    return [];
+  }
+}
+
+export async function deleteVisit(id: string) {
+  try {
+    const p = prisma as any;
+    await p.visit.delete({ where: { id } });
+    revalidatePath('/calendar');
+    return { success: true };
+  } catch (error) {
+    return { success: false };
   }
 }

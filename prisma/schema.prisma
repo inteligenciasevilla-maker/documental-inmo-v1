@@ -134,7 +134,7 @@ model EmailTemplate {
   type      String   @unique // task_completed, signature_requested, document_uploaded, offer_registered, signature_reminder
   subject   String
   body      String
-  updatedAt DateTime @updatedAt
+  updatedAt DateTime @default(now()) @updatedAt
 }
 
 model Visit {
@@ -160,4 +160,21 @@ model KeyControl {
   observations String?
   processId   String   @unique
   process     Process  @relation(fields: [processId], references: [id], onDelete: Cascade)
+}
+
+model ContractTemplate {
+  id        String   @id @default(uuid())
+  title     String
+  content   String   // Text with placeholders
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+}
+
+model StepLibrary {
+  id          String   @id @default(uuid())
+  name        String
+  type        String   @default("task") // task, upload, signing, publication, offer, photo, signing, proposal, offer, counter_offer
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
 }
